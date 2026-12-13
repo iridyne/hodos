@@ -101,9 +101,16 @@ def check_structural_novelty(
     existing_ast_signatures: Iterable[tuple[str, str]],
     min_distance: float = 0.15,
 ) -> NoveltyDecision:
-    """Reject near-duplicate candidates (e.g. changing only C=0.1 -> C=0.2) before grading."""
+    """Reject near-duplicate candidates (e.g. changing only C=0.1 -> C=0.2) before grading.
+
+    Architectural axis changes (different modality subset, backbone family, fusion head,
+    missingness policy, or temporal policy) are inherently structurally distinct and are
+    never falsely rejected; AST-level Jaccard rejection protects against hyperparameter-only
+    tweaks sharing the same architectural spec or near-identical free-form LLM edits.
+    """
     ast_tokens = extract_structural_tokens(source_code)
-    combined = ast_tokens | {f"SPEC:{t}" for t in spec_tokens}
+    spec_prefixed = {f"SPEC:{t}" for t in spec_tokens}
+    combined = ast_tokens | spec_prefixed
     sig_str = encode_signature(combined)
 
     existing = list(existing_ast_signatures)
@@ -118,19 +125,35 @@ def check_structural_novelty(
 
     best_dist = 1.0
     nearest_id: str | None = None
-    for nid, other_sig in existing:
-        d = jaccard_distance(combined, decode_signature(other_sig))
-        if d < best_dist:
-            best_dist = d
-            nearest_id = nid
+    same_spec_nearest_dist = 1.0
+    same_spec_nearest_id: str | None = None
 
-    if best_dist < min_distance:
+    for nid, other_sig in existing:
+        other_tokens = decode_signature(other_sig)
+        other_spec = {t for t in other_tokens if t.startswith("SPEC:")}
+        other_ast = other_tokens - other_spec
+        ast_d = jaccard_distance(ast_tokens, other_ast)
+        spec_d = jaccard_distance(spec_prefixed, other_spec)
+        # Blend structural AST distance (60%) + architectural axis distance (40%)
+        blended_d = 0.60 * ast_d + 0.40 * spec_d
+        if blended_d < best_dist:
+            best_dist = blended_d
+            nearest_id = nid
+        if other_spec == spec_prefixed and ast_d < same_spec_nearest_dist:
+            same_spec_nearest_dist = ast_d
+            same_spec_nearest_id = nid
+
+    # Reject if same architectural spec with near-identical AST (pure hyperparam tweak)
+    if same_spec_nearest_id is not None and same_spec_nearest_dist < min_distance:
         return NoveltyDecision(
             accepted=False,
-            min_distance=round(best_dist, 4),
-            nearest_node_id=nearest_id,
+            min_distance=round(same_spec_nearest_dist, 4),
+            nearest_node_id=same_spec_nearest_id,
             ast_signature=sig_str,
-            reason=f"near_duplicate_of_{nearest_id} (jaccard_dist={best_dist:.3f} < {min_distance:.3f})",
+            reason=(
+                f"hyperparam_duplicate_of_{same_spec_nearest_id} "
+                f"(ast_dist={same_spec_nearest_dist:.3f} < {min_distance:.3f})"
+            ),
         )
 
     return NoveltyDecision(

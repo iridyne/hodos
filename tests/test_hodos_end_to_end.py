@@ -207,6 +207,15 @@ def fit(tb, seed):
     assert d3.accepted
     assert d3.min_distance >= 0.30
 
+    # Same template AST on a DIFFERENT modality subset MUST NOT be falsely rejected!
+    d4 = check_structural_novelty(
+        source_code=code_a,
+        spec_tokens={"MOD:clinical,imaging", "BB:l2"},
+        existing_ast_signatures=[("n001", d1.ast_signature)],
+        min_distance=0.15,
+    )
+    assert d4.accepted
+
 
 def test_deepseek_harness_cli_adapter_with_mock_dsh(tmp_path: Path):
     mock_dsh = tmp_path / "mock_dsh.py"
