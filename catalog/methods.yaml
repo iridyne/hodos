@@ -1,0 +1,62 @@
+# Verified CS-to-Medical Method Catalog for Hodos Phase 1
+# Every entry maps to clean, leak-free, train-only preprocessing implementations.
+
+backbones:
+  l2_logistic:
+    family: linear_regularized
+    min_events: 40
+    novelty_weight: 0.15
+    description: "L2-regularized logistic regression with inner-CV C selection (high-calibration clinical anchor)"
+    citation: "Riley et al., BMJ 2020 (10.1136/bmj.m441)"
+  elastic_net:
+    family: linear_sparse
+    min_events: 50
+    novelty_weight: 0.25
+    description: "Elastic-Net (L1+L2) sparse logistic regression for compact multimodal panels"
+    citation: "Zou & Hastie, JRSS-B 2005"
+  hist_gbdt:
+    family: tree_boosting
+    min_events: 100
+    novelty_weight: 0.45
+    description: "Regularized Histogram Gradient Boosted Trees capturing nonlinear clinical-imaging interactions"
+    citation: "Ke et al., NeurIPS 2017 (LightGBM / HistGBDT)"
+  extra_trees:
+    family: tree_ensemble
+    min_events: 80
+    novelty_weight: 0.35
+    description: "Depth-constrained Extremely Randomized Trees for variance reduction on noisy multimodal panels"
+    citation: "Geurts et al., Machine Learning 2006"
+
+fusion_heads:
+  none:
+    requires_min_modalities: 1
+    novelty_weight: 0.0
+    description: "Single-modality or direct concatenated baseline"
+  equal_late:
+    requires_min_modalities: 2
+    novelty_weight: 0.20
+    description: "Parameter-free equal-weight late probability/logit average across modality branches"
+    citation: "research-kit MULTIMODAL_COMPARISON.md comparator floor"
+  stacked_logit:
+    requires_min_modalities: 2
+    novelty_weight: 0.40
+    description: "Inner-OOF ridge-regularized logit stacking over decoupled per-modality branches"
+    citation: "Wolpert 1992; Huang et al., npj Digital Medicine 2020"
+  conditional_residual_anchor:
+    requires_min_modalities: 2
+    novelty_weight: 0.70
+    description: "Decoupled conditional residual boosting anchored on primary-modality logit offset (prevents redundant fitting of cheap modalities)"
+    citation: "OAI R4 methodological defense / residual boosting over clinical anchor"
+  modality_dropout_gate:
+    requires_min_modalities: 2
+    novelty_weight: 0.80
+    description: "Missingness-aware gated late fusion trained with synthetic modality dropout for cross-site MNAR robustness"
+    citation: "Inspired by MultiModN (NeurIPS 2023) & FlexCare (KDD 2024)"
+
+missingness_policies:
+  fold_median_plus_mask:
+    novelty_weight: 0.10
+    description: "Train-fold median imputation with explicit binary missingness indicator columns"
+  modality_dropout:
+    novelty_weight: 0.45
+    description: "Train-fold imputation with structured modality-level dropout augmentation for site-shift robustness"
