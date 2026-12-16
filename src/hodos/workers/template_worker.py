@@ -14,19 +14,44 @@ from __future__ import annotations
 import inspect
 from pathlib import Path
 
-from sklearn.linear_model import LogisticRegressionCV
+from sklearn.linear_model import LogisticRegression, LogisticRegressionCV
 
 from hodos.workers.base import CandidateArtifact, NodeBrief
 
 
-def _lrcv_extra_kwargs() -> str:
+def _lrcv_kwargs_code() -> str:
     sig = inspect.signature(LogisticRegressionCV)
-    extras: list[str] = []
+    if "alphas" in sig.parameters:
+        # scikit-learn >= 1.10: `alphas` replaces `Cs` (alphas = 1/C), and
+        # `use_legacy_attributes` should be omitted to avoid FutureWarning.
+        parts = ["alphas=[100.0, 20.0, 10.0, 2.0, 1.0, 0.2]"]
+        if "l1_ratios" in sig.parameters:
+            parts.append("l1_ratios=(0.0,)")
+        return ", ".join(parts)
+    parts = ["Cs=[0.01, 0.05, 0.1, 0.5, 1.0, 5.0]"]
     if "l1_ratios" in sig.parameters:
-        extras.append("l1_ratios=(0.0,)")
+        parts.append("l1_ratios=(0.0,)")
     if "use_legacy_attributes" in sig.parameters:
-        extras.append("use_legacy_attributes=False")
-    return (", " + ", ".join(extras)) if extras else ""
+        parts.append("use_legacy_attributes=False")
+    return ", ".join(parts)
+
+
+def _elastic_net_kwargs_code() -> str:
+    import sklearn
+
+    sig = inspect.signature(LogisticRegression)
+    ver_parts = []
+    for tok in sklearn.__version__.split(".")[:2]:
+        try:
+            ver_parts.append(int(tok))
+        except ValueError:
+            ver_parts.append(0)
+    # scikit-learn >= 1.8 deprecated `penalty`, and 1.10 removed it; `l1_ratio` alone
+    # selects elastic-net regularization cleanly on >= 1.8.
+    use_penalty = ("penalty" in sig.parameters) and tuple(ver_parts) < (1, 8)
+    if use_penalty:
+        return "penalty='elasticnet', solver='saga', l1_ratio=0.35, C=0.25"
+    return "solver='saga', l1_ratio=0.35, C=0.25"
 
 
 def _common_helpers_code(
@@ -217,14 +242,15 @@ def _common_helpers_code(
 
 
 def _binary_backbone_code(backbone_family: str) -> tuple[str, str, str]:
-    lrcv_extra = _lrcv_extra_kwargs()
+    lrcv_kw = _lrcv_kwargs_code()
+    enet_kw = _elastic_net_kwargs_code()
     if backbone_family in {"l2_logistic", "gated_attention_mil"}:
         imp = "from sklearn.linear_model import LogisticRegressionCV"
         builder = (
             "def _build_estimator(seed: int, n_samples: int = 200):\n"
             "    return LogisticRegressionCV(\n"
-            f"        Cs=[0.01, 0.05, 0.1, 0.5, 1.0, 5.0], cv=3, scoring='neg_log_loss',\n"
-            f"        max_iter=500, random_state=seed{lrcv_extra}\n"
+            f"        {lrcv_kw}, cv=3, scoring='neg_log_loss',\n"
+            "        max_iter=500, random_state=seed\n"
             "    )\n"
         )
         param_fn = "def _count_params(n_features: int) -> int:\n    return max(2, int(n_features) + 1)\n"
@@ -234,7 +260,7 @@ def _binary_backbone_code(backbone_family: str) -> tuple[str, str, str]:
         builder = (
             "def _build_estimator(seed: int, n_samples: int = 200):\n"
             "    return LogisticRegression(\n"
-            "        penalty='elasticnet', solver='saga', l1_ratio=0.35, C=0.25,\n"
+            f"        {enet_kw},\n"
             "        max_iter=800, random_state=seed\n"
             "    )\n"
         )
