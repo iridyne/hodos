@@ -1,0 +1,30 @@
+# Mechanism-to-Code Traceability & Clinical Reviewer Compliance Map
+
+This document maps each literature-documented threat (`L01–L22`) directly to executable `Hodos` mechanisms and shows how `Hodos` artifacts natively satisfy **TRIPOD+AI (2024)**, **CLAIM (2024)**, **PROBAST+AI (2025)**, and **FDA GMLP** review criteria.
+
+---
+
+## 1. Threat-to-Engineering Traceability Matrix
+
+| Epistemic Threat | Primary Evidence | Failure Mode in Naive / Open Agentic Workflows | Concrete `Hodos` Defense Mechanism | Responsible Module(s) |
+|---|---|---|---|---|
+| **Patient / slice / site split leakage** | `L01` Kapoor 2023, `L02` Roberts 2021, `L07` CLAIM 2024, `L08` FDA GMLP P4 | Same patient's multiple visits, bilateral knees, or 3D slices appear in both train and val folds. | Mandatory `group_id` subject-level outer folds; `volume_ref` canonical manifest verification + path-traversal blocking; inner 18% early stopping strictly grouped by subject inside train fold only. | `src/hodos/spec.py`, `src/hodos/grader/grader.py`, `src/hodos/workers/torch_mil_worker.py` |
+| **Preprocessing / batch / label leakage** | `L01` Kapoor 2023, `L05` TRIPOD+AI 2024, `L17` Varma & Simon 2006 | Global imputation/scaling before CV, or test-time batch-norm statistics peeking across held-out patients. | Label-blind fold bundles (`y_valid` never sent to candidate process); **batch-invariance probe** (single-row vs. full-batch prediction equality); AST static allowlist & network ban. | `src/hodos/grader/guard.py`, `src/hodos/grader/runner.py`, `src/hodos/sandbox/` |
+| **Agent reward hacking / score tampering** | `CORAL Issue #288` (2026), `L06` PROBAST+AI 2025 | Agent has write permissions on `.coral/public/attempts/` or modifies grader harness/entry script. | **Single-writer Control Plane**: `frontier.sqlite` & private receipts live outside sandbox; detached `git worktree` checkout verifies immutable `hodos_entry.py` SHA-256; read-only `hub_readonly/lab_notebook.md`. | `src/hodos/workspace/worktree.py`, `src/hodos/store.py`, `src/hodos/sandbox/` |
+| **Validation set erosion from decimal hill-climbing** | `L09` Gossmann 2021, `L12` Dwork 2015, `L13` Blum & Hardt 2015, `L14` Feldman 2019, `L20` AIRA-Dojo 2025 | Agent queries 6-decimal CV AUC 100+ times on $m=2, n=150$ cohort, accumulating 9–13% validation-to-test gap. | **Blum-Hardt Ladder quantized feedback** (`NEW_FRONTIER` / `WITHIN_NOISE` / `REGRESSED` / `OVERFIT_REJECTED`), zero-cost synthetic `check-local` preflight, and strict **1:1 accounting** of all real evaluations (including fast-screen rejects) in `AUDIT_TRAIL.json`. | `src/hodos/search/grinder.py`, `src/hodos/store.py`, `src/hodos/freeze/exporter.py` |
+| **Small-sample overfitting & calibration collapse** | `L03` Wynants 2020, `L11` Feng 2021, `L16` Cawley & Talbot 2010, `L18` Riley 2020 & Van Calster 2019 | High-capacity neural nets memorize training folds (`train AUC 0.99`, `OOF AUC 0.72`) with distorted risk calibration, or drift via noisy micro-gains ("bio-creep"). | Tiered Gate 5: `L1` Harrell/Riley EPV floor ($E/p \ge 5$); `L2`/`L3` **Frozen-vs-Trainable param audit + Train-vs-OOF Overfit Gap Gate + Calibration Slope Gate + Escalating Epistemic Toll over L1 floor**. | `src/hodos/grader/guard.py`, `src/hodos/grader/grader.py`, `src/hodos/store.py` |
+| **Endless grinding past irreducible noise floor** | `L21` Nadeau & Bengio 2003 / Renggli 2021, `L22` Ramdas 2023 / Grünwald 2024 | Team keeps grinding architectures after hitting Bayes/power ceiling, turning remaining compute into pure validation erosion. | **`CeilingMonitor`**: automated $\Delta_{\text{MDE}}$ power wall, cross-family OOF convergence matrix + ensemble residual gain, subject-grouped $k$NN BER lower bound, and 3-state stopping meter (`GREEN` / `AMBER` / `RED`). | `src/hodos/search/ceiling.py`, `src/hodos/freeze/exporter.py` |
+| **Locked test-set peeking & multiple-testing cherry-picking** | `L04` Wu 2021, `L06` PROBAST+AI 2025, `L08` FDA GMLP P4, `L19` White 2000 / Romano & Wolf 2005 | Running external test set multiple times and reporting only the best run or post-hoc favorite model. | `hodos freeze` seals `CONTRACT.json` with full code-tree SHA-256 before confirmation; `hodos confirm` validates Merkle integrity against both `CONTRACT.json` and `frontier.sqlite` first, writes irreversible `locked_confirmation_consumed.json` + `evidence/CONFIRMATION_CONSUMPTION_RECEIPT.json` **before** reading locked data, and runs **Studentized Romano-Wolf Max-$T$** cluster-permutation inference. | `src/hodos/freeze/exporter.py`, `src/hodos/confirm/verifier.py` |
+
+---
+
+## 2. How `Hodos` Artifacts Answer Clinical Journal Reviewers
+
+When submitting a clinical prediction manuscript built with `Hodos`, researchers can attach `DECISION_BRIEF.md`, `AUDIT_TRAIL.json`, and `CONTRACT.json` directly as supplementary methodological audit material:
+
+| Standard | Reviewer Question | Direct Evidence Produced by `Hodos` |
+|---|---|---|
+| **TRIPOD+AI (2024)** | How were data splits, missing data, scaling, and hyperparameter tuning isolated? | `CONTRACT.json` (`split_policy`, `group_id_field`) + `AUDIT_TRAIL.json` (nested fold replay, zero-leakage probe pass receipts). |
+| **CLAIM (2024)** | Were 2.5D/3D imaging slices/volumes isolated at the patient level without preprocessing leakage? | `volume_ref` anonymized `media_manifest_sha256` + subject-grouped outer/inner fold receipts + batch-invariance probe results. |
+| **PROBAST+AI (2025)** | Were many models tried adaptively on the validation set, and was the final test set truly locked and single-use? | Complete 1:1 trial ledger ($M$, including fast-screen rejects, pruned models, and `ablation_probe_audit`) in `AUDIT_TRAIL.json` + timestamped single-reveal `locked_confirmation_consumed.json` & `evidence/CONFIRMATION_CONSUMPTION_RECEIPT.json` + Romano-Wolf adjusted $p$-values. |
+| **FDA GMLP Principle 4** | How was technical independence enforced between model development and external test evaluation? | Control-plane isolation + Merkle SHA-256 verification of frozen `workspace_bundle/` + pre-read confirmation lock. |

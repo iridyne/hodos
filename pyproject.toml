@@ -4,16 +4,28 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hodos"
-version = "0.1.0"
-description = "Evidence-gated autonomous multimodal discovery harness for clinical prediction (Akribeia / Hodos / Kanon series)"
+version = "1.0.0"
+description = "Evidence-gated autonomous multimodal discovery, deep grinding & single-reveal confirmation harness for clinical prediction (Akribeia / Hodos / Kanon series)"
 readme = "README.md"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",
-    "pandas>=2.1",
+    "scipy>=1.11",
     "scikit-learn>=1.4",
     "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+deep = [
+    "torch>=2.2",
+    "monai>=1.5",
+    "timm>=1.0",
+    "peft>=0.12",
+    "nibabel>=5.0",
+]
+dev = [
+    "pytest>=8.0",
 ]
 
 [project.scripts]
@@ -21,6 +33,9 @@ hodos = "hodos.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+hodos = ["catalog/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

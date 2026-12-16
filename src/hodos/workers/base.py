@@ -1,4 +1,4 @@
-"""Base protocol for Hodos execution-plane workers (CLI agents, template generator, optional CORAL)."""
+"""Base protocol for Hodos v0.2 execution-plane workers (CLI agents, template generator, PaperScout)."""
 
 from __future__ import annotations
 
@@ -20,9 +20,14 @@ class NodeBrief:
     backbone_family: str
     fusion_head: str
     missingness_policy: str
+    endpoint_type: str = "binary"
+    eval_horizons: list[float] = field(default_factory=list)
+    modality_shapes: dict[str, list[int]] = field(default_factory=dict)
+    temporal_pairs: dict[str, str] = field(default_factory=dict)
     parent_candidate_path: Path | None = None
     parent_summary: dict[str, Any] = field(default_factory=dict)
-    catalog_hints: dict[str, Any] = field(default_factory=dict)
+    confounder_tags: list[str] = field(default_factory=list)
+    score_blind: bool = True
 
 
 @dataclass(frozen=True)
@@ -37,5 +42,5 @@ class BaseWorker(Protocol):
     name: str
 
     def propose(self, brief: NodeBrief, out_dir: Path) -> CandidateArtifact:
-        """Produce a runnable `candidate.py` adhering to Hodos's `get_spec`/`fit`/`predict_proba` contract."""
+        """Produce a runnable `candidate.py` adhering to Hodos's isolated grading contract."""
         ...

@@ -90,7 +90,7 @@ def test_full_cli_lifecycle_init_redteam_run_tree_freeze(tmp_path: Path):
     assert "imaging" in t2["modalities"] and "clinical" in t2["modalities"]
     assert t2["auroc"] > 0.78
 
-    # Freeze Track 2 champion into research-kit CONTRACT.json container
+    # Freeze Track 2 champion into CONTRACT.json container
     freeze_dir = tmp_path / "experiments" / "[2026-12-13]_frozen_smoke"
     assert hodos_main(["freeze", "--workdir", str(workdir), "--node", t2["node_id"], "--out", str(freeze_dir)]) == 0
 
@@ -250,3 +250,85 @@ print("mock dsh ok")
     assert art.candidate_path.is_file()
     assert "get_spec" in art.source_code
     assert (tmp_path / "node_dsh" / ".hodos_dsh_model.patch.yml").is_file()
+
+
+def test_evidential_cbf_bcf_fusion_aurc_cka_and_base_rate_transfer(tmp_path: Path):
+    import importlib.util
+
+    from hodos.grader.grader import HodosGrader
+    from hodos.workers.template_worker import DeterministicTemplateWorker
+
+    disc_path, conf_path = _make_synthetic_banks(tmp_path, n_disc=360, n_conf=90, seed=101)
+    spec_path = _write_spec(tmp_path, disc_path, conf_path, max_evals=6)
+    spec = load_search_spec(spec_path)
+    grader = HodosGrader(spec, tmp_path / "receipts")
+
+    worker = DeterministicTemplateWorker()
+    brief = NodeBrief(
+        node_id="n_evid",
+        parent_id=None,
+        study_name="synthetic_evidential",
+        clinical_question="q",
+        primary_endpoint="y",
+        modalities=["clinical", "imaging"],
+        anchor_modality="clinical",
+        temporal_policy="static_t0",
+        backbone_family="l2_logistic",
+        fusion_head="evidential_cbf_bcf",
+        missingness_policy="fold_median_plus_mask",
+    )
+    art = worker.propose(brief, tmp_path / "cand_evid")
+    rec = grader.evaluate(
+        node_id="n_evid",
+        candidate_path=art.candidate_path,
+        declared_modalities=["clinical", "imaging"],
+        is_incumbent=True,
+    )
+    assert rec["hard_gates_passed"], f"evidential_cbf_bcf failed gates: {rec['fail_reason']}"
+    assert rec["auroc"] > 0.78
+
+    # Verify Risk-Coverage AURC (Zenk et al. MedIA 2024/2025) and candidate_uncertainty wiring
+    sel = rec["details"]["selective_prediction"]
+    assert sel["uncertainty_source"] == "candidate_uncertainty"
+    assert sel["aurc_brier"] < sel["full_brier"]
+    assert sel["aurc_brier_gain_vs_random"] > 0.01
+
+    # Verify Cross-Modality Linear CKA probe (Co-BioNet)
+    cka = rec["details"]["probes"]["cross_modality_cka"]
+    assert "clinical_vs_imaging" in cka
+    assert 0.0 <= cka["clinical_vs_imaging"] <= 1.0
+
+    # Verify graceful Contextual Discounting when imaging is 100% missing (NaN) & Base Rate projection
+    mod_spec = importlib.util.spec_from_file_location("evid_mod_test", str(art.candidate_path))
+    mod = importlib.util.module_from_spec(mod_spec)
+    mod_spec.loader.exec_module(mod)
+    with np.load(disc_path) as d:
+        tb = {"y": d["y"], "X_clinical": d["X_clinical"], "X_imaging": d["X_imaging"]}
+        vb = {"X_clinical": d["X_clinical"][:40].copy(), "X_imaging": d["X_imaging"][:40].copy()}
+    fitted = mod.fit(tb, seed=7)
+    u_full = mod.predict_uncertainty(fitted, vb)
+    vb_miss = {"X_clinical": vb["X_clinical"].copy(), "X_imaging": np.full_like(vb["X_imaging"], np.nan)}
+    p_miss = mod.predict_proba(fitted, vb_miss)
+    u_miss = mod.predict_uncertainty(fitted, vb_miss)
+    assert np.isfinite(p_miss).all()
+    assert float(np.mean(u_miss)) > float(np.mean(u_full))  # Missing modality raises epistemic uncertainty!
+
+    # MERIT Class-Prior Base Rate shift test: lower target base rate shifts predicted mean downward cleanly
+    p_low_prior = mod.predict_proba_with_base_rate(fitted, vb_miss, target_base_rate=0.08)
+    p_high_prior = mod.predict_proba_with_base_rate(fitted, vb_miss, target_base_rate=0.50)
+    assert float(np.mean(p_low_prior)) < float(np.mean(p_high_prior))
+
+    # Regression test: under clinical class imbalance (~10% prevalence), AURC_Brier gain MUST stay positive
+    rng = np.random.default_rng(2026)
+    n_imb = 500
+    Xc_imb = rng.normal(size=(n_imb, 5))
+    Xi_imb = rng.normal(size=(n_imb, 5))
+    logits_imb = -2.6 + 1.2 * Xc_imb[:, 0] + 1.1 * Xi_imb[:, 0]
+    y_imb = (rng.uniform(size=n_imb) < (1.0 / (1.0 + np.exp(-logits_imb)))).astype(np.int64)
+    fitted_imb = mod.fit({"y": y_imb, "X_clinical": Xc_imb, "X_imaging": Xi_imb}, seed=11)
+    p_imb = mod.predict_proba(fitted_imb, {"X_clinical": Xc_imb, "X_imaging": Xi_imb})
+    u_imb = mod.predict_uncertainty(fitted_imb, {"X_clinical": Xc_imb, "X_imaging": Xi_imb})
+    from hodos.grader.grader import compute_risk_coverage_aurc
+
+    aurc_imb = compute_risk_coverage_aurc(y_imb, p_imb, u_imb)
+    assert aurc_imb["aurc_brier_gain_vs_random"] > 0.02, f"Imbalanced AURC regression: {aurc_imb}"

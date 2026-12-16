@@ -1,0 +1,130 @@
+# Verified CS-to-Medical Clean-Room Method Catalog for Hodos v1.0
+# Every entry maps to clean, leak-free, train-only preprocessing & group-disjoint implementations.
+
+backbones:
+  l2_logistic:
+    family: linear_regularized
+    min_events: 40
+    novelty_weight: 0.15
+    supports_endpoints: [binary, survival, competing_risk]
+    description: "L2-regularized generalized linear / Breslow Cox / IPCW Fine-Gray anchor with inner-CV C selection"
+    citation: "Riley et al., BMJ 2020 (10.1136/bmj.m441); Fine & Gray, JASA 1999"
+  elastic_net:
+    family: linear_sparse
+    min_events: 50
+    novelty_weight: 0.30
+    supports_endpoints: [binary, survival, competing_risk]
+    description: "Elastic-Net (L1+L2) sparse predictor for compact multimodal & longitudinal panels"
+    citation: "Zou & Hastie, JRSS-B 2005; Simon et al., JSS 2011"
+  hist_gbdt:
+    family: tree_boosting
+    min_events: 90
+    novelty_weight: 0.45
+    supports_endpoints: [binary, survival, competing_risk]
+    description: "Depth-constrained regularized Histogram Gradient Boosted Trees capturing nonlinear clinical-imaging interactions"
+    citation: "Ke et al., NeurIPS 2017 (HistGBDT)"
+  extra_trees:
+    family: tree_ensemble
+    min_events: 80
+    novelty_weight: 0.35
+    supports_endpoints: [binary, survival, competing_risk]
+    description: "Depth-constrained Extremely Randomized Trees for variance reduction on noisy multimodal panels"
+    citation: "Geurts et al., Machine Learning 2006"
+  gated_attention_mil:
+    family: bag_mil
+    min_events: 60
+    novelty_weight: 0.75
+    requires_bag_modality: true
+    supports_endpoints: [binary, survival, competing_risk]
+    description: "Bottleneck-compressed Gated Slice-Attention Multiple Instance Learning pooling 2.5D/3D imaging slice bags"
+    citation: "Ilse et al., ICML 2018; MSTNet (Wei et al., MedIA 2025, 10.1016/j.media.2025.103511)"
+  torch_abmil:
+    family: l2_neural_mil
+    min_events: 40
+    novelty_weight: 0.80
+    supports_endpoints: [binary, survival, competing_risk]
+    description: "Clean-room PyTorch L2 Gated Attention MIL + signed extremum pooling (supports tabular, 3D bags, and volume_ref)"
+    citation: "Ilse et al., ICML 2018; TorchMIL (Apache-2.0)"
+  torch_transmil_lite:
+    family: l2_neural_transformer_mil
+    min_events: 60
+    novelty_weight: 0.88
+    supports_endpoints: [binary, survival, competing_risk]
+    description: "Low-capacity PyTorch L2 self-attention slice interaction MIL with strong weight decay"
+    citation: "Shao et al., NeurIPS 2021 (TransMIL)"
+  torch_siamese_delta_mil:
+    family: l2_neural_siamese_mil
+    min_events: 50
+    novelty_weight: 0.90
+    supports_endpoints: [binary, survival, competing_risk]
+    description: "PyTorch L2 shared-weight longitudinal slice-level Siamese subtraction + gated MIL pooling"
+    citation: "Hodos L2 longitudinal imaging architecture"
+  torch_multimodal_cross_attn:
+    family: l2_neural_cross_attn
+    min_events: 60
+    novelty_weight: 0.92
+    supports_endpoints: [binary, survival, competing_risk]
+    description: "PyTorch L2 multimodal token cross-attention fusion over tabular anchor and imaging MIL branches"
+    citation: "AutoGluon-Multimodal & clinical multimodal fusion benchmarks"
+
+fusion_heads:
+  none:
+    requires_min_modalities: 1
+    novelty_weight: 0.0
+    description: "Single-modality or direct concatenated baseline"
+  equal_late:
+    requires_min_modalities: 2
+    novelty_weight: 0.20
+    description: "Parameter-free equal-weight late logit/risk average across decoupled modality branches"
+    citation: "Decoupled multimodal late-fusion comparator floor"
+  stacked_logit:
+    requires_min_modalities: 2
+    novelty_weight: 0.40
+    description: "Group-disjoint inner-OOF L2-regularized meta-stacking over decoupled per-modality branches"
+    citation: "Wolpert 1992; Huang et al., npj Digital Medicine 2020"
+  conditional_residual_anchor:
+    requires_min_modalities: 2
+    novelty_weight: 0.70
+    targets_confounders: [HIGH_MODALITY_REDUNDANCY, SUBGROUP_UNDERFIT]
+    description: "Decoupled conditional residual boosting anchored on cheap primary-modality OOF logit/risk offset"
+    citation: "Conditional residual boosting anchored on primary clinical logit/risk offset"
+  glm_orthogonal_residual:
+    requires_min_modalities: 2
+    novelty_weight: 0.80
+    targets_confounders: [HIGH_MODALITY_REDUNDANCY, SUBGROUP_UNDERFIT]
+    description: "Train-fold GLM orthogonal projection stripping anchor-collinear variance from expensive imaging modalities before residual fusion"
+    citation: "BrainSynth Stage-2 Orthogonal GLM (Zhao et al., MedIA 2024, 10.1016/j.media.2024.103325)"
+  modality_dropout_gate:
+    requires_min_modalities: 2
+    novelty_weight: 0.80
+    targets_confounders: [HIGH_MISSINGNESS_ERROR_DRIFT, SITE_RESIDUAL_CLUSTERING]
+    description: "Missingness-aware gated late fusion trained with structured modality-dropout augmentation for cross-site MNAR robustness"
+    citation: "MultiModN (NeurIPS 2023) & FlexCare (KDD 2024)"
+  evidential_cbf_bcf:
+    requires_min_modalities: 2
+    novelty_weight: 0.88
+    supports_endpoints: [binary]
+    targets_confounders: [HIGH_MISSINGNESS_ERROR_DRIFT, SITE_RESIDUAL_CLUSTERING]
+    description: "Subjective-Logic Dirichlet evidential multi-view fusion (CBF accumulation + BCF conflict + MERIT Base-Rate projection + Contextual Discounting)"
+    citation: "MERIT (Liu & Zhuang, MedIA 2025, 10.1016/j.media.2025.103507) + Contextual Discounting (Huang & Denoeux, Inf Fusion 2025, 10.1016/j.inffus.2024.102648)"
+
+missingness_policies:
+  fold_median_plus_mask:
+    novelty_weight: 0.10
+    description: "Train-fold median imputation with explicit binary missingness indicator columns for informative missingness"
+  modality_dropout:
+    novelty_weight: 0.45
+    targets_confounders: [HIGH_MISSINGNESS_ERROR_DRIFT, SITE_RESIDUAL_CLUSTERING]
+    description: "Train-fold median+mask imputation paired with structured training-time feature/modality block dropout augmentation"
+
+temporal_policies:
+  static_t0:
+    novelty_weight: 0.0
+    description: "Single baseline timepoint representation"
+  two_point_0_24m:
+    novelty_weight: 0.25
+    description: "Two-timepoint longitudinal trajectory representation"
+  siamese_delta_mil:
+    novelty_weight: 0.75
+    description: "Shared-projection Siamese longitudinal trajectory velocity (h_t1 - h_t0) over paired 2D/3D modalities"
+    citation: "Shared-projection Siamese longitudinal delta-h progression encoding"

@@ -1,1 +1,1 @@
-"""Freeze-to-research-kit exporter."""
+"""Pre-confirmation freeze bundle exporter."""

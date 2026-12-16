@@ -1,8 +1,9 @@
-"""Structural Novelty Gate (AST + Spec fingerprint) preventing hyperparameter-tweak spam."""
+"""Structural Novelty Gate (AST + Executable Hash + Spec fingerprint) preventing hyperparameter & no-op spam."""
 
 from __future__ import annotations
 
 import ast
+import copy
 import hashlib
 from dataclasses import dataclass
 from typing import Iterable
@@ -18,7 +19,7 @@ class NoveltyDecision:
 
 
 class _HyperparamStrippingNormalizer(ast.NodeTransformer):
-    """Strip numeric/string literal constants so tuning C=0.1 -> C=0.2 yields identical AST tokens."""
+    """Strip numeric/boolean literal constants so tuning C=0.1 -> C=0.2 yields identical AST tokens."""
 
     def visit_Constant(self, node: ast.Constant) -> ast.AST:
         if isinstance(node.value, bool):
@@ -28,9 +29,29 @@ class _HyperparamStrippingNormalizer(ast.NodeTransformer):
         return node
 
 
-def extract_structural_tokens(source_code: str) -> set[str]:
-    """Extract normalized AST structural shingles (node-type + call/attribute structure)."""
+def _executable_ast_hash(tree: ast.Module) -> str:
+    """Hash executable AST outside module docstring and `get_spec()` WITHOUT stripping constants.
+
+    Catches cross-spec No-Op candidates (same modality set & identical executable code despite a
+    different metadata spec label) while still allowing different modality sets or true code changes.
+    """
+    mod_copy = copy.deepcopy(tree)
+    new_body: list[ast.stmt] = []
+    for idx, stmt in enumerate(mod_copy.body):
+        if idx == 0 and isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+            continue
+        if isinstance(stmt, ast.FunctionDef) and stmt.name == "get_spec":
+            continue
+        new_body.append(stmt)
+    mod_copy.body = new_body
+    dumped = ast.dump(mod_copy, include_attributes=False)
+    return hashlib.sha256(dumped.encode("utf-8")).hexdigest()[:16]
+
+
+def extract_structural_tokens(source_code: str) -> tuple[set[str], str]:
+    """Extract normalized AST structural shingles AND exact executable AST hash."""
     tree = ast.parse(source_code)
+    exec_hash = _executable_ast_hash(tree)
     norm_tree = _HyperparamStrippingNormalizer().visit(tree)
     tokens: set[str] = set()
     for node in ast.walk(norm_tree):
@@ -43,12 +64,13 @@ def extract_structural_tokens(source_code: str) -> set[str]:
         elif isinstance(node, ast.Import):
             tokens.add(f"IMP:{','.join(sorted(a.name for a in node.names))}")
         elif isinstance(node, ast.FunctionDef):
-            tokens.add(f"DEF:{node.name}:{len(node.args.args)}")
+            if node.name != "get_spec":
+                tokens.add(f"DEF:{node.name}:{len(node.args.args)}")
         elif isinstance(node, ast.ClassDef):
             tokens.add(f"CLS:{node.name}")
         elif isinstance(node, (ast.For, ast.If, ast.Try, ast.ListComp)):
             tokens.add(f"CTRL:{ntype}")
-    return tokens
+    return tokens, exec_hash
 
 
 def _call_name(expr: ast.AST) -> str:
@@ -101,23 +123,20 @@ def check_structural_novelty(
     existing_ast_signatures: Iterable[tuple[str, str]],
     min_distance: float = 0.15,
 ) -> NoveltyDecision:
-    """Reject near-duplicate candidates (e.g. changing only C=0.1 -> C=0.2) before grading.
-
-    Architectural axis changes (different modality subset, backbone family, fusion head,
-    missingness policy, or temporal policy) are inherently structurally distinct and are
-    never falsely rejected; AST-level Jaccard rejection protects against hyperparameter-only
-    tweaks sharing the same architectural spec or near-identical free-form LLM edits.
-    """
-    ast_tokens = extract_structural_tokens(source_code)
+    """Reject hyperparameter-only tweaks AND cross-spec exact executable No-Op duplicates before grading."""
+    ast_tokens, exec_hash = extract_structural_tokens(source_code)
     spec_prefixed = {f"SPEC:{t}" for t in spec_tokens}
-    combined = ast_tokens | spec_prefixed
+    mod_tokens = {t for t in spec_prefixed if t.startswith("SPEC:MOD:")}
+    exec_token = f"EXECHASH:{exec_hash}"
+    combined = ast_tokens | spec_prefixed | {exec_token}
     sig_str = encode_signature(combined)
 
     existing = list(existing_ast_signatures)
     if not existing:
+        # First baseline candidate gets accepted cleanly without inflating min_distance to 1.0
         return NoveltyDecision(
             accepted=True,
-            min_distance=1.0,
+            min_distance=0.05,
             nearest_node_id=None,
             ast_signature=sig_str,
             reason="first_candidate_in_frontier",
@@ -130,11 +149,23 @@ def check_structural_novelty(
 
     for nid, other_sig in existing:
         other_tokens = decode_signature(other_sig)
+        other_exec = {t for t in other_tokens if t.startswith("EXECHASH:")}
         other_spec = {t for t in other_tokens if t.startswith("SPEC:")}
-        other_ast = other_tokens - other_spec
+        other_mod = {t for t in other_spec if t.startswith("SPEC:MOD:")}
+        other_ast = other_tokens - other_spec - other_exec
+
+        # Block cross-spec No-Op duplicates: identical modality set + bit-identical executable AST!
+        if mod_tokens and mod_tokens == other_mod and other_exec == {exec_token}:
+            return NoveltyDecision(
+                accepted=False,
+                min_distance=0.0,
+                nearest_node_id=nid,
+                ast_signature=sig_str,
+                reason=f"exact_executable_duplicate_of_{nid}",
+            )
+
         ast_d = jaccard_distance(ast_tokens, other_ast)
         spec_d = jaccard_distance(spec_prefixed, other_spec)
-        # Blend structural AST distance (60%) + architectural axis distance (40%)
         blended_d = 0.60 * ast_d + 0.40 * spec_d
         if blended_d < best_dist:
             best_dist = blended_d
@@ -143,7 +174,6 @@ def check_structural_novelty(
             same_spec_nearest_dist = ast_d
             same_spec_nearest_id = nid
 
-    # Reject if same architectural spec with near-identical AST (pure hyperparam tweak)
     if same_spec_nearest_id is not None and same_spec_nearest_dist < min_distance:
         return NoveltyDecision(
             accepted=False,

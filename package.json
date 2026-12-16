@@ -1,0 +1,63 @@
+{
+  "name": "dsh-hodos",
+  "version": "1.0.0",
+  "description": "Evidence-gated autonomous multimodal discovery, progressive L1-L3 deep grinding, anti-validation-erosion defense, ceiling radar, and single-reveal confirmation for clinical prediction.",
+  "type": "module",
+  "main": "./dsh-plugin.js",
+  "exports": {
+    ".": "./dsh-plugin.js",
+    "./package.json": "./package.json"
+  },
+  "license": "Apache-2.0",
+  "icon": "docs/assets/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iridyne/hodos.git"
+  },
+  "homepage": "https://github.com/iridyne/hodos",
+  "bugs": {
+    "url": "https://github.com/iridyne/hodos/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "clinical-ml",
+    "multimodal",
+    "deep-grinding",
+    "validation-erosion",
+    "evidence-gated",
+    "medical-imaging",
+    "workflow",
+    "skill"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "dsh": ">=0.3.0-alpha.1 <0.4.0"
+  },
+  "files": [
+    "dsh-plugin.js",
+    "cordis.patch.yml",
+    "skills/hodos/**/*",
+    "src/hodos/**/*.py",
+    "src/hodos/catalog/*.yaml",
+    "docs/assets/icon.png",
+    "docs/assets/banner.svg",
+    "pyproject.toml",
+    "LICENSE",
+    "README.md",
+    "README_CN.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-skill": ">=0.3.0-alpha.1 <0.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-skill": {
+      "optional": true
+    }
+  }
+}
