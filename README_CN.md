@@ -7,6 +7,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/iridyne/hodos/actions/workflows/ci.yml"><img src="https://github.com/iridyne/hodos/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+  <a href="https://colab.research.google.com/github/iridyne/hodos/blob/main/examples/hodos_60s_demo.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11%E2%80%933.14-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11-3.14"/></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/%E6%A0%B8%E5%BF%83%E4%BE%9D%E8%B5%96-%E7%8B%AC%E7%AB%8B%E5%8F%AF%E8%B7%91%EF%BC%88%E9%9B%B6%E9%87%8D%E4%BE%9D%E8%B5%96%EF%BC%89-2ea44f?style=flat-square" alt="独立可跑"/></a>
   <a href="dsh-plugin.js"><img src="https://img.shields.io/badge/DSH%20%E6%8F%92%E4%BB%B6-dsh--hodos-0969da?style=flat-square" alt="DSH 插件"/></a>
@@ -78,7 +80,21 @@ pip install git+https://github.com/iridyne/hodos.git
 
 # 可选深度攻坚版（PyTorch MPS/CUDA + MONAI 3D 医学影像 + PEFT/LoRA + timm + nibabel）
 pip install "hodos[deep] @ git+https://github.com/iridyne/hodos.git"
+
+# 本地 60 秒一键体验全流程（无需外部数据，含单次核销二次拒访实演）
+python examples/quickstart_demo.py
 ```
+
+### 60 秒真实运行演示（8/8 红队自检 → L1 探索 → 数据极限雷达 → 单次核销与二次拦截）
+
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Hodos 60 秒实跑演示：8/8 反作弊自检、L1 基线探索、CeilingMonitor 数据极限雷达、单次核销终验与永久拦截第二次解封" width="88%"/>
+</p>
+
+<p align="center">
+  <a href="https://colab.research.google.com/github/iridyne/hodos/blob/main/examples/hodos_60s_demo.ipynb"><b>▶ 在 Google Colab 中一键免安装运行这份 60 秒实演</b></a> ·
+  <a href="examples/quickstart_demo.py">查看演示源码</a>
+</p>
 
 ---
 
@@ -214,7 +230,7 @@ hodos confirm --workdir ./runs/my_study --container ./containers/frozen_candidat
 
 ## 参与贡献与开源协议
 
-欢迎提交 Issue、临床新配方（`L2`/`L3`）或 PR。提交前请运行独立模式完整测试：
+欢迎提交 Issue、临床新配方（`L2`/`L3`）或 PR，详见 [CONTRIBUTING.md](./CONTRIBUTING.md) 与 [CHANGELOG.md](./CHANGELOG.md)。提交前请运行独立模式完整测试：
 
 ```bash
 PYTHONPATH=src pytest tests/ -q

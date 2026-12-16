@@ -1,6 +1,6 @@
 {
   "name": "dsh-hodos",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Evidence-gated autonomous multimodal discovery, progressive L1-L3 deep grinding, anti-validation-erosion defense, ceiling radar, and single-reveal confirmation for clinical prediction.",
   "type": "module",
   "main": "./dsh-plugin.js",

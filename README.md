@@ -7,6 +7,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/iridyne/hodos/actions/workflows/ci.yml"><img src="https://github.com/iridyne/hodos/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+  <a href="https://colab.research.google.com/github/iridyne/hodos/blob/main/examples/hodos_60s_demo.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab"/></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11%E2%80%933.14-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11-3.14"/></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Core-Standalone%20(Zero%20Heavy%20Deps)-2ea44f?style=flat-square" alt="Standalone Core"/></a>
   <a href="dsh-plugin.js"><img src="https://img.shields.io/badge/DSH%20Plugin-dsh--hodos-0969da?style=flat-square" alt="DSH Plugin"/></a>
@@ -75,7 +77,21 @@ pip install git+https://github.com/iridyne/hodos.git
 
 # Optional L2/L3 GPU deep grinding (PyTorch MPS/CUDA + MONAI + PEFT/LoRA + timm + nibabel)
 pip install "hodos[deep] @ git+https://github.com/iridyne/hodos.git"
+
+# Reproduce the 60-second clinical firewall demo locally (zero external data needed)
+python examples/quickstart_demo.py
 ```
+
+### Live 60-Second Walkthrough (`redteam → run → tree → confirm → 2nd unlock blocked`)
+
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Hodos 60-second CLI walkthrough: 8/8 redteam anti-cheat probes, L1 discovery, CeilingMonitor, single-reveal confirmation, and permanent blocking of a 2nd unlock" width="88%"/>
+</p>
+
+<p align="center">
+  <a href="https://colab.research.google.com/github/iridyne/hodos/blob/main/examples/hodos_60s_demo.ipynb"><b>▶ Run this exact 60-second demo in Google Colab (zero local install)</b></a> ·
+  <a href="examples/quickstart_demo.py">Source script</a>
+</p>
 
 ---
 
@@ -211,7 +227,7 @@ If `Hodos` or its validation-erosion literature dossier supports your clinical A
 
 ## Contributing & License
 
-Issues, bug reports, new clinical recipes (`L2`/`L3`), and PRs are welcome. Run the standalone test suite before opening a PR:
+Issues, bug reports, new clinical recipes (`L2`/`L3`), and PRs are welcome — see [CONTRIBUTING.md](./CONTRIBUTING.md) and [CHANGELOG.md](./CHANGELOG.md). Run the standalone test suite before opening a PR:
 
 ```bash
 PYTHONPATH=src pytest tests/ -q

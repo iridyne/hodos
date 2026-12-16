@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+title: "Hodos: Evidence-Gated Multimodal Discovery, Progressive L1-L3 Deep Grinding, and Single-Reveal Confirmation for Clinical Prediction"
+message: "If you use Hodos or its validation-erosion literature dossier in your research, please cite it using the metadata below."
+type: software
+authors:
+  - name: "Hodos Contributors"
+repository-code: "https://github.com/iridyne/hodos"
+url: "https://github.com/iridyne/hodos"
+license: Apache-2.0
+version: "1.0.1"
+date-released: "2026-12-16"
+keywords:
+  - clinical-ai
+  - medical-imaging
+  - multimodal-learning
+  - validation-erosion
+  - adaptive-overfitting
+  - autoresearch
+  - pytorch
+  - monai
+  - tripod-ai
+  - probast-ai

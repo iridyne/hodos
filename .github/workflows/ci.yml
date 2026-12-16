@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python-standalone:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install Hodos core + CPU PyTorch for full L1/L2/L3 test suite
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+
+      - name: Configure git identity for L3 worktree tests
+        run: |
+          git config --global user.name "hodos-ci"
+          git config --global user.email "ci@hodos.local"
+
+      - name: Verify zero eager heavy imports
+        run: |
+          python -c '
+          import sys
+          import hodos, hodos.cli, hodos.spec, hodos.store, hodos._stats_compat
+          for forbidden in ("torch", "monai", "peft", "timm", "shared"):
+              assert forbidden not in sys.modules, f"eager import leaked: {forbidden}"
+          print("LAZY_IMPORT_OK")
+          '
+
+      - name: Verify self-locating AgentSkill CLI launcher without PYTHONPATH
+        run: |
+          (cd /tmp && env -u PYTHONPATH python "${GITHUB_WORKSPACE}/skills/hodos/scripts/hodos_run.py" --help >/dev/null)
+
+      - name: Run full standalone test suite (29 tests, zero private deps)
+        run: pytest tests/ -q
+
+      - name: Run 60-second end-to-end quickstart demo
+        if: matrix.python-version == '3.12'
+        run: python examples/quickstart_demo.py --workdir /tmp/hodos_ci_demo
+
+  dsh-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify zero-build ESM DSH plugin registration
+        run: |
+          node --input-type=module -e '
+          import * as plugin from "./dsh-plugin.js";
+          let provider = null;
+          plugin.apply({ skills: { registerProvider(fn) { provider = fn(); } } });
+          if (!provider) throw new Error("registerProvider was not called");
+          const items = await provider.list();
+          if (items.length !== 1 || items[0].name !== "hodos") throw new Error("unexpected skill list");
+          const skill = await provider.get(items[0]);
+          if (!skill.content || !skill.content.includes("CeilingMonitor")) throw new Error("incomplete skill body");
+          console.log("DSH_PLUGIN_OK", skill.name, skill.content.length);
+          '
+
+      - name: Verify clean npm pack tarball contents
+        run: |
+          npm pack --dry-run 2>&1 | tee /tmp/pack.log
+          if grep -E "__pycache__|\.pyc|\.DS_Store" /tmp/pack.log; then
+            echo "Found forbidden cache files in npm tarball" >&2
+            exit 1
+          fi
