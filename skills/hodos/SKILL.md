@@ -1,6 +1,10 @@
 ---
 name: hodos
 description: "临床预测多模态建模全生命周期引擎：L1 快速基线探索、L2 PyTorch/MONAI/LoRA 深度建模、L3 多文件 worktree 深磨（消融与 Ladder 抗侵蚀反馈）、数据极限雷达（CeilingMonitor）与单次核销终验。Evidence-gated clinical multimodal discovery (L1-L3), deep grinding, anti-validation-erosion defense, ceiling radar, and single-reveal confirmation."
+license: Apache-2.0
+metadata:
+  version: "1.0.1"
+  author: iridyne
 ---
 
 # Hodos (ὁδός) — Progressive Clinical Prediction Discovery & Deep Grinding
